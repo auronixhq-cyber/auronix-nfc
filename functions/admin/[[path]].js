@@ -1,3 +1,4 @@
+
 const CARD_BASE_URL = "https://auronix-nfc.pages.dev";
 
 function escapeHtml(value) {
@@ -55,6 +56,7 @@ button{padding:13px 17px;border:0;border-radius:7px;background:#d7b56d;color:#11
 .linkrow input{min-width:0}
 .linkrow button{flex-shrink:0;margin-top:0}
 a{color:#e3c47e}
+.edit-link{display:inline-block;margin-top:10px;padding:9px 13px;background:#444;border-radius:6px;text-decoration:none;color:white}
 </style>
 </head>
 <body>
@@ -194,14 +196,57 @@ async function dashboard(env, url) {
         | Card: ${escapeHtml(shop.card_code || "Not assigned")}
       </div>
       ${shop.card_code ? `<div><a href="${CARD_BASE_URL}/c/${encodeURIComponent(shop.card_code)}" target="_blank">Open Card Page</a></div>` : ""}
+      <a class="edit-link" href="/admin?edit=${encodeURIComponent(shop.id)}">Edit Shop</a>
     </div>
   `).join("");
 
   const card = url.searchParams.get("card") || "";
   const validCard = /^AUR\d{5}$/.test(card);
-  const cardUrl = validCard
-    ? `${CARD_BASE_URL}/c/${card}`
-    : "";
+  const cardUrl = validCard ? `${CARD_BASE_URL}/c/${card}` : "";
+
+  const editId = url.searchParams.get("edit") || "";
+  let editPanel = "";
+
+  if (editId && /^\d+$/.test(editId)) {
+    const shop = await env.DB.prepare(`
+      SELECT id, shop_name, whatsapp, instagram, google_review, location_url
+      FROM shops
+      WHERE id = ?
+      LIMIT 1
+    `).bind(Number(editId)).first();
+
+    if (shop) {
+      editPanel = `
+        <section class="panel">
+          <h2>Edit Shop</h2>
+          <p class="muted">Shop ID: ${escapeHtml(shop.id)}</p>
+          <form method="POST" action="/admin/update-shop">
+            <input type="hidden" name="shop_id" value="${escapeHtml(shop.id)}">
+
+            <label>Shop Name</label>
+            <input name="shop_name" value="${escapeHtml(shop.shop_name)}" required maxlength="150">
+
+            <label>WhatsApp Number or Link</label>
+            <input name="whatsapp" value="${escapeHtml(shop.whatsapp)}" maxlength="500">
+
+            <label>Instagram Username or Link</label>
+            <input name="instagram" value="${escapeHtml(shop.instagram)}" maxlength="500">
+
+            <label>Google Review Link</label>
+            <input name="google_review" value="${escapeHtml(shop.google_review)}" maxlength="1000">
+
+            <label>Google Maps Location Link</label>
+            <input name="location_url" value="${escapeHtml(shop.location_url)}" maxlength="1000">
+
+            <button type="submit">Save Shop Changes</button>
+            <a class="edit-link" href="/admin">Cancel</a>
+          </form>
+        </section>
+      `;
+    } else {
+      editPanel = `<section class="panel"><p class="error">Shop not found.</p></section>`;
+    }
+  }
 
   return page("AURONIX NFC Admin Dashboard", `
     <h1>AURONIX NFC</h1>
@@ -239,6 +284,8 @@ async function dashboard(env, url) {
         });
       </script>
     ` : ""}
+
+    ${editPanel}
 
     <section class="panel">
       <h2>Create New Shop</h2>
@@ -389,6 +436,65 @@ export async function onRequest(context) {
 
     } catch (error) {
       return response("Could not create shop: " + escapeHtml(error.message), 500);
+    }
+  }
+
+  if (path === "/admin/update-shop" && request.method === "POST") {
+    const loggedIn = await validSession(request, env.ADMIN_PASSWORD);
+
+    if (!loggedIn) {
+      return redirect("/admin");
+    }
+
+    const form = await request.formData();
+
+    const shopId = String(form.get("shop_id") || "").trim();
+    const shopName = String(form.get("shop_name") || "").trim();
+    const whatsapp = String(form.get("whatsapp") || "").trim();
+    const instagram = String(form.get("instagram") || "").trim();
+    const googleReview = String(form.get("google_review") || "").trim();
+    const locationUrl = String(form.get("location_url") || "").trim();
+
+    if (!/^\d+$/.test(shopId) ||
+        !shopName ||
+        shopName.length > 150 ||
+        whatsapp.length > 500 ||
+        instagram.length > 500 ||
+        googleReview.length > 1000 ||
+        locationUrl.length > 1000) {
+      return response("Invalid shop details.", 400);
+    }
+
+    try {
+      const existing = await env.DB.prepare(`
+        SELECT id FROM shops WHERE id = ? LIMIT 1
+      `).bind(Number(shopId)).first();
+
+      if (!existing) {
+        return response("Shop not found.", 404);
+      }
+
+      await env.DB.prepare(`
+        UPDATE shops
+        SET shop_name = ?,
+            whatsapp = ?,
+            instagram = ?,
+            google_review = ?,
+            location_url = ?
+        WHERE id = ?
+      `).bind(
+        shopName,
+        whatsapp,
+        instagram,
+        googleReview,
+        locationUrl,
+        Number(shopId)
+      ).run();
+
+      return redirect("/admin?updated=1");
+
+    } catch (error) {
+      return response("Could not update shop: " + escapeHtml(error.message), 500);
     }
   }
 
