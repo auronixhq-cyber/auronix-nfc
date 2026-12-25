@@ -1,45 +1,168 @@
 
-export async function onRequest(context) {
+
+export async function onRequestGet() {
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AURONIX NFC - Find Your Shop</title>
-<style>
-body{margin:0;background:#101010;color:#fff;font-family:Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;padding:20px;box-sizing:border-box}
-.panel{width:100%;max-width:390px;text-align:center;background:#1b1b1b;border:1px solid #b89548;border-radius:18px;padding:28px 22px;box-sizing:border-box}
-h1{color:#d8b45c;letter-spacing:2px}
-.tag{color:#c9a75b;letter-spacing:3px;font-size:12px}
-input,button{width:100%;padding:15px;margin-top:15px;border-radius:9px;box-sizing:border-box;font-size:16px}
-input{background:#292929;color:white;border:1px solid #777;text-align:center;text-transform:uppercase}
-button{background:#d4ad55;color:#111;border:0;font-weight:bold}
-#message{color:#ffcc77;margin-top:16px}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Find Your Shop | AURONIX NFC</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 25px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #080808;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 400px;
+      text-align: center;
+    }
+
+    .brand {
+      color: #d6ad55;
+      font-size: 28px;
+      font-weight: bold;
+      letter-spacing: 3px;
+    }
+
+    .tagline {
+      margin-top: 9px;
+      color: #c9a45a;
+      font-size: 11px;
+      letter-spacing: 3px;
+    }
+
+    h1 {
+      margin-top: 65px;
+      font-size: 25px;
+    }
+
+    p {
+      color: #aaa;
+      line-height: 1.6;
+    }
+
+    input {
+      width: 100%;
+      padding: 17px;
+      margin-top: 20px;
+      border: 1px solid #b9944d;
+      border-radius: 10px;
+      background: #151515;
+      color: white;
+      font-size: 18px;
+      text-align: center;
+      outline: none;
+      text-transform: uppercase;
+    }
+
+    button {
+      width: 100%;
+      padding: 17px;
+      margin-top: 16px;
+      border: 0;
+      border-radius: 10px;
+      background: #c9a45a;
+      color: #080808;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    #message {
+      display: none;
+      margin-top: 20px;
+      color: #ff7777;
+      font-weight: bold;
+    }
+
+    footer {
+      margin-top: 65px;
+      color: #9a7b42;
+      font-size: 11px;
+      letter-spacing: 2px;
+    }
+  </style>
 </head>
 <body>
-<div class="panel">
-<h1>AURONIX NFC</h1>
-<div class="tag">TAP. CONNECT. GROW.</div>
-<h2>Find Your Shop</h2>
-<p>Enter the unique code printed below the QR code on your card.</p>
-<form id="shopForm">
-<input id="shopCode" placeholder="ENTER SHOP CODE" required maxlength="30">
-<button type="submit">OPEN SHOP</button>
-</form>
-<div id="message"></div>
-</div>
-<script>
-document.getElementById('shopForm').addEventListener('submit',function(e){
- e.preventDefault();
- const code=document.getElementById('shopCode').value.trim().toUpperCase();
- if(!code){return;}
- window.location.href='/c/'+encodeURIComponent(code);
-});
-</script>
+  <main class="container">
+    <div class="brand">AURONIX NFC</div>
+    <div class="tagline">TAP. CONNECT. GROW.</div>
+
+    <h1>Find Your Shop</h1>
+    <p>Enter the unique code printed below the QR code on your card.</p>
+
+    <form id="shopForm">
+      <input
+        id="shopCode"
+        type="text"
+        placeholder="Example: AUR00003"
+        maxlength="20"
+        required
+        autocomplete="off"
+      >
+      <button type="submit">OPEN SHOP</button>
+    </form>
+
+    <div id="message" role="alert">
+      Invalid Shop Code. Please check your code.
+    </div>
+
+    <footer>POWERED BY AURONIX NFC</footer>
+  </main>
+
+  <script>
+    const form = document.getElementById("shopForm");
+    const input = document.getElementById("shopCode");
+    const message = document.getElementById("message");
+
+    form.addEventListener("submit", async function(event) {
+      event.preventDefault();
+
+      const code = input.value.trim().toUpperCase();
+
+      if (!/^AUR\\d{5,}$/.test(code)) {
+        message.style.display = "block";
+        return;
+      }
+
+      try {
+        const response = await fetch("/c/" + encodeURIComponent(code), {
+          method: "HEAD"
+        });
+
+        if (response.ok) {
+          window.location.href = "/c/" + encodeURIComponent(code);
+        } else {
+          message.style.display = "block";
+        }
+      } catch (error) {
+        message.style.display = "block";
+      }
+    });
+
+    input.addEventListener("input", function() {
+      message.style.display = "none";
+    });
+  </script>
 </body>
 </html>`;
+
   return new Response(html, {
-    headers: { "Content-Type": "text/html;charset=UTF-8" }
+    headers: {
+      "Content-Type": "text/html; charset=UTF-8"
+    }
   });
 }
